@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <title>PDF VIEWER PRO</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "맑은 고딕", sans-serif;
+            background: #f5f5f5;
+            overflow: hidden;
+            /* 보안: 텍스트 선택 방지 */
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+        
+        /* 로딩 오버레이 */
+        #loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10000;
+            color: white;
+        }
+        
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #2196f3;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        #loading-progress {
+            margin-top: 20px;
+            font-size: 16px;
+        }
+        
+        /* 오류 메시지 */
+        #error-message {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            text-align: center;
+            display: none;
+            z-index: 10001;
+            max-width: 500px;
+        }
+        
+        #error-message h3 {
+            color: #d32f2f;
+            margin-bottom: 15px;
+        }
+        
+        /* 헤더 */
+        #header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 56px;
+            background: #2c3e50;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            z-index: 1000;
+        }
+        
+        #header .title {
+            font-size: 18px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        #header .logo {
+            width: 32px;
+            height: 32px;
+            background: #3498db;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 16px;
+        }
+        
+        /* 툴바 */
+        #toolbar {
+            position: fixed;
+            top: 56px;
+            left: 0;
+            right: 0;
+            min-height: 50px;
+            background: white;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 15px;
+            z-index: 999;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+        
+        .toolbar-group {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .toolbar-btn {
+            padding: 6px 12px;
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+        
+        .toolbar-btn:hover:not(:disabled) {
+            background: #e0e0e0;
+        }
+        
+        .toolbar-btn:active:not(:disabled) {
+            background: #d0d0d0;
+        }
+        
+        .toolbar-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .toolbar-btn.primary {
+            background: #2196f3;
+            color: white;
+            border-color: #2196f3;
+        }
+        
+        .toolbar-btn.primary:hover:not(:disabled) {
+            background: #1976d2;
+        }
+        
+        .toolbar-btn.danger {
+            background: #f44336;
+            color: white;
+            border-color: #f44336;
+        }
+        
+        .toolbar-btn.success {
+            background: #4caf50;
+            color: white;
+            border-color: #4caf50;
+        }
+        
+        .page-input {
+            width: 60px;
+            padding: 5px 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            text-align: center;
+            font-size: 13px;
+        }
+        
+        .separator {
+            width: 1px;
+            height: 30px;
+            background: #ddd;
+            margin: 0 5px;
+        }
+        
+        /* PDF 컨테이너 */
+        #pdf-container {
+            position: fixed;
+            top: 116px;
+            left: 0;
+            right: 0;
+            bottom: 40px;
+            background: #525659;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        
+        #pdf-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            gap: 10px;
+        }
+        
+        .pdf-page {
+            background: white;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+            margin-bottom: 10px;
+        }
+        
+        /* 하단 상태바 */
+        #status-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 40px;
+            background: #34495e;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            font-size: 13px;
+            z-index: 999;
+        }
+        
+        /* 반응형 - 모바일 */
+        @media (max-width: 768px) {
+            #header .title {
+                font-size: 14px;
+            }
+            
+            #toolbar {
+                padding: 5px;
+            }
+            
+            .toolbar-group {
+                gap: 3px;
+            }
+            
+            .toolbar-btn {
+                padding: 5px 8px;
+                font-size: 11px;
+            }
+            
+            .separator {
+                display: none;
+            }
+            
+            #status-bar {
+                font-size: 11px;
+                padding: 0 10px;
+            }
+        }
+        
+        /* 보안: 우클릭 방지 커서 */
+        body * {
+            cursor: default !important;
+        }
+        
+        .toolbar-btn, button {
+            cursor: pointer !important;
+        }
+        
+        /* 프린트 숨김 요소 */
+        @media print {
+            #header, #toolbar, #status-bar {
+                display: none !important;
+            }
+            
+            #pdf-container {
+                top: 0;
+                bottom: 0;
+                overflow: visible;
+            }
+            
+            body {
+                background: white;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 로딩 오버레이 -->
+    <div id="loading-overlay">
+        <div class="spinner"></div>
+        <p>PDF 로딩 중...</p>
+        <p id="loading-progress">0%</p>
+    </div>
+    
+    <!-- 오류 메시지 -->
+    <div id="error-message">
+        <h3>오류 발생</h3>
+        <p id="error-text"></p>
+        <button class="toolbar-btn" onclick="window.close()">닫기</button>
+    </div>
+    
+    <!-- 헤더 -->
+    <div id="header">
+        <div class="title">
+            <div class="logo">PDF</div>
+            <span id="pdf-title">약관_20241201.pdf</span>
+        </div>
+        <button class="toolbar-btn danger" onclick="window.close()">✕ 닫기</button>
+    </div>
+    
+    <!-- 툴바 -->
+    <div id="toolbar">
+        <!-- 페이지 네비게이션 -->
+        <div class="toolbar-group">
+            <button class="toolbar-btn" id="btn-first" title="첫 페이지">⏮</button>
+            <button class="toolbar-btn" id="btn-prev" title="이전 페이지">◀</button>
+            <input type="number" class="page-input" id="page-input" value="1" min="1">
+            <span>/ <span id="total-pages">0</span></span>
+            <button class="toolbar-btn" id="btn-next" title="다음 페이지">▶</button>
+            <button class="toolbar-btn" id="btn-last" title="마지막 페이지">⏭</button>
+        </div>
+        
+        <div class="separator"></div>
+        
+        <!-- 확대/축소 -->
+        <div class="toolbar-group">
+            <button class="toolbar-btn" id="btn-zoom-out" title="축소">−</button>
+            <span id="zoom-level" style="min-width: 50px; text-align: center;">100%</span>
+            <button class="toolbar-btn" id="btn-zoom-in" title="확대">+</button>
+            <button class="toolbar-btn" id="btn-fit-width" title="너비 맞춤">너비</button>
+            <button class="toolbar-btn" id="btn-fit-page" title="페이지 맞춤">페이지</button>
+        </div>
+        
+        <div class="separator"></div>
+        
+        <!-- 회전 -->
+        <div class="toolbar-group">
+            <button class="toolbar-btn" id="btn-rotate-left" title="왼쪽 회전">↺</button>
+            <button class="toolbar-btn" id="btn-rotate-right" title="오른쪽 회전">↻</button>
+        </div>
+        
+        <div class="separator"></div>
+        
+        <!-- 기능 버튼 -->
+        <div class="toolbar-group">
+            <button class="toolbar-btn success" id="btn-print" title="인쇄">🖨 인쇄</button>
+            <button class="toolbar-btn primary" id="btn-download" title="다운로드">⬇ 다운로드</button>
+        </div>
+    </div>
+    
+    <!-- PDF 컨테이너 -->
+    <div id="pdf-container">
+        <div id="pdf-wrapper"></div>
+    </div>
+    
+    <!-- 상태바 -->
+    <div id="status-bar">
+        <div id="file-info">
+            <span>📄 약관_20241201.pdf</span>
+            <span style="margin-left: 20px;">👤 테스트 사용자</span>
+        </div>
+        <div id="status-info">
+            <span id="render-status">준비 중...</span>
+        </div>
+    </div>
+
+    <!-- PDF.js 라이브러리 -->
+    <script src="../lib/pdfjs/pdf.min.js"></script>
+    <script src="load-from-storage.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = '../lib/pdfjs/pdf.worker.min.js';
+        
+        // 설정
+        const PDF_URL = '약관_20241201.pdf'; // 같은 폴더에 있는 PDF
+        const PDF_NAME = '약관_20241201.pdf';
+        const ALLOW_DOWNLOAD = true;
+        const ALLOW_PRINT = true;
+        
+        // 전역 변수
+        let pdfDoc = null;
+        let currentPage = 1;
+        let totalPages = 0;
+        let scale = 1.5;
+        let rotation = 0;
+        let pageRendering = false;
+        let pageNumPending = null;
+        
+        // 보안: 이벤트 차단
+        document.addEventListener('contextmenu', e => e.preventDefault());
+        document.addEventListener('dragstart', e => e.preventDefault());
+        document.addEventListener('copy', e => e.preventDefault());
+        document.addEventListener('cut', e => e.preventDefault());
+        
+        // F12 차단 (선택사항)
+        document.addEventListener('keydown', e => {
+            if (e.keyCode === 123 || (e.ctrlKey && e.shiftKey && e.keyCode === 73)) {
+                e.preventDefault();
+            }
+        });
+        
+        // PDF 로드
+        async function loadPDF() {
+            try {
+                console.log('PDF 로딩 시작:', PDF_URL);
+                
+                const loadingTask = pdfjsLib.getDocument({
+                    url: PDF_URL,
+                    rangeChunkSize: 65536,
+                    disableAutoFetch: false,
+                    disableStream: false,
+                    // CMap 설정 (한글/특수 인코딩 지원)
+                    cMapUrl: '../lib/pdfjs/cmaps/',
+                    cMapPacked: true
+                });
+                
+                loadingTask.onProgress = progress => {
+                    if (progress.total > 0) {
+                        const percent = Math.round((progress.loaded / progress.total) * 100);
+                        document.getElementById('loading-progress').textContent = percent + '%';
+                    }
+                };
+                
+                pdfDoc = await loadingTask.promise;
+                totalPages = pdfDoc.numPages;
+                
+                console.log('PDF 로드 성공! 총 페이지:', totalPages);
+                
+                document.getElementById('total-pages').textContent = totalPages;
+                document.getElementById('page-input').max = totalPages;
+                document.getElementById('pdf-title').textContent = PDF_NAME;
+                
+                await renderAllPages();
+                
+                document.getElementById('loading-overlay').style.display = 'none';
+                updateStatus('문서 로드 완료 (' + totalPages + ' 페이지)');
+                
+            } catch (error) {
+                console.error('PDF 로드 실패:', error);
+                showError('PDF 파일을 로드할 수 없습니다.\n\n' + 
+                         '파일 위치: 같은 폴더에 "약관_20241201.pdf" 필요\n\n' +
+                         '또는 Python 서버: python3 -m http.server 8000');
+            }
+        }
+        
+        // 모든 페이지 렌더링
+        async function renderAllPages() {
+            const wrapper = document.getElementById('pdf-wrapper');
+            wrapper.innerHTML = '';
+            
+            // 모든 페이지 캔버스 생성
+            for (let i = 1; i <= totalPages; i++) {
+                const canvas = document.createElement('canvas');
+                canvas.className = 'pdf-page';
+                canvas.id = 'page-' + i;
+                wrapper.appendChild(canvas);
+            }
+            
+            // 첫 페이지만 즉시 렌더링
+            await renderPage(1);
+            
+            // 나머지는 비동기로
+            for (let i = 2; i <= Math.min(5, totalPages); i++) {
+                renderPage(i);
+            }
+        }
+        
+        // 페이지 렌더링
+        async function renderPage(pageNum) {
+            try {
+                const page = await pdfDoc.getPage(pageNum);
+                const viewport = page.getViewport({ scale: scale, rotation: rotation });
+                
+                const canvas = document.getElementById('page-' + pageNum);
+                const context = canvas.getContext('2d');
+                
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                
+                // 고해상도 대응
+                const outputScale = window.devicePixelRatio || 1;
+                if (outputScale > 1) {
+                    canvas.width = viewport.width * outputScale;
+                    canvas.height = viewport.height * outputScale;
+                    canvas.style.width = viewport.width + 'px';
+                    canvas.style.height = viewport.height + 'px';
+                    
+                    const transform = [outputScale, 0, 0, outputScale, 0, 0];
+                    await page.render({
+                        canvasContext: context,
+                        viewport: viewport,
+                        transform: transform
+                    }).promise;
+                } else {
+                    await page.render({
+                        canvasContext: context,
+                        viewport: viewport
+                    }).promise;
+                }
+                
+                console.log('페이지', pageNum, '렌더링 완료');
+                
+            } catch (error) {
+                console.error('페이지 렌더링 실패:', pageNum, error);
+            }
+        }
+        
+        // 모든 페이지 재렌더링
+        async function rerenderAllPages() {
+            updateStatus('페이지 재렌더링 중...');
+            for (let i = 1; i <= totalPages; i++) {
+                await renderPage(i);
+            }
+            updateStatus('재렌더링 완료');
+        }
+        
+        // 페이지 이동
+        function goToPage(pageNum) {
+            if (pageNum < 1 || pageNum > totalPages) return;
+            
+            currentPage = pageNum;
+            document.getElementById('page-input').value = pageNum;
+            
+            // 스크롤
+            const canvas = document.getElementById('page-' + pageNum);
+            if (canvas) {
+                canvas.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            
+            updateButtons();
+            updateStatus('페이지 ' + pageNum + ' / ' + totalPages);
+        }
+        
+        // 버튼 상태 업데이트
+        function updateButtons() {
+            document.getElementById('btn-first').disabled = (currentPage === 1);
+            document.getElementById('btn-prev').disabled = (currentPage === 1);
+            document.getElementById('btn-next').disabled = (currentPage === totalPages);
+            document.getElementById('btn-last').disabled = (currentPage === totalPages);
+        }
+        
+        // 확대/축소
+        function zoom(delta) {
+            scale += delta;
+            if (scale < 0.5) scale = 0.5;
+            if (scale > 3.0) scale = 3.0;
+            
+            document.getElementById('zoom-level').textContent = Math.round(scale * 100) + '%';
+            rerenderAllPages();
+        }
+        
+        // 너비 맞춤
+        function fitToWidth() {
+            const container = document.getElementById('pdf-container');
+            const containerWidth = container.clientWidth - 40;
+            
+            pdfDoc.getPage(1).then(page => {
+                const viewport = page.getViewport({ scale: 1 });
+                scale = containerWidth / viewport.width;
+                document.getElementById('zoom-level').textContent = Math.round(scale * 100) + '%';
+                rerenderAllPages();
+            });
+        }
+        
+        // 페이지 맞춤
+        function fitToPage() {
+            const container = document.getElementById('pdf-container');
+            const containerWidth = container.clientWidth - 40;
+            const containerHeight = container.clientHeight - 40;
+            
+            pdfDoc.getPage(1).then(page => {
+                const viewport = page.getViewport({ scale: 1 });
+                const scaleX = containerWidth / viewport.width;
+                const scaleY = containerHeight / viewport.height;
+                scale = Math.min(scaleX, scaleY);
+                document.getElementById('zoom-level').textContent = Math.round(scale * 100) + '%';
+                rerenderAllPages();
+            });
+        }
+        
+        // 회전
+        function rotate(angle) {
+            rotation = (rotation + angle) % 360;
+            if (rotation < 0) rotation += 360;
+            updateStatus('회전: ' + rotation + '도');
+            rerenderAllPages();
+        }
+        
+        // 인쇄
+        function printPDF() {
+            if (!ALLOW_PRINT) {
+                alert('인쇄 권한이 없습니다.');
+                return;
+            }
+            window.print();
+        }
+        
+        // 다운로드
+        function downloadPDF() {
+            if (!ALLOW_DOWNLOAD) {
+                alert('다운로드 권한이 없습니다.');
+                return;
+            }
+            
+            const link = document.createElement('a');
+            link.href = PDF_URL;
+            link.download = PDF_NAME;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        
+        // 상태 업데이트
+        function updateStatus(message) {
+            document.getElementById('render-status').textContent = message;
+        }
+        
+        // 오류 표시
+        function showError(message) {
+            document.getElementById('loading-overlay').style.display = 'none';
+            document.getElementById('error-text').textContent = message;
+            document.getElementById('error-text').style.whiteSpace = 'pre-line';
+            document.getElementById('error-message').style.display = 'block';
+        }
+        
+        // 이벤트 리스너
+        document.getElementById('btn-first').addEventListener('click', () => goToPage(1));
+        document.getElementById('btn-prev').addEventListener('click', () => goToPage(currentPage - 1));
+        document.getElementById('btn-next').addEventListener('click', () => goToPage(currentPage + 1));
+        document.getElementById('btn-last').addEventListener('click', () => goToPage(totalPages));
+        
+        document.getElementById('page-input').addEventListener('change', e => {
+            const pageNum = parseInt(e.target.value);
+            if (pageNum >= 1 && pageNum <= totalPages) {
+                goToPage(pageNum);
+            } else {
+                e.target.value = currentPage;
+            }
+        });
+        
+        document.getElementById('btn-zoom-in').addEventListener('click', () => zoom(0.25));
+        document.getElementById('btn-zoom-out').addEventListener('click', () => zoom(-0.25));
+        document.getElementById('btn-fit-width').addEventListener('click', fitToWidth);
+        document.getElementById('btn-fit-page').addEventListener('click', fitToPage);
+        
+        document.getElementById('btn-rotate-left').addEventListener('click', () => rotate(-90));
+        document.getElementById('btn-rotate-right').addEventListener('click', () => rotate(90));
+        
+        document.getElementById('btn-print').addEventListener('click', printPDF);
+        document.getElementById('btn-download').addEventListener('click', downloadPDF);
+        
+        // 키보드 단축키
+        document.addEventListener('keydown', e => {
+            if (e.target.tagName === 'INPUT') return;
+            
+            if (e.key === 'ArrowLeft') goToPage(currentPage - 1);
+            else if (e.key === 'ArrowRight') goToPage(currentPage + 1);
+            else if (e.key === 'Home') goToPage(1);
+            else if (e.key === 'End') goToPage(totalPages);
+            else if (e.key === '+' || e.key === '=') zoom(0.25);
+            else if (e.key === '-') zoom(-0.25);
+            else if (e.ctrlKey && e.key === 'p') {
+                e.preventDefault();
+                printPDF();
+            }
+        });
+        
+        // 스크롤 시 현재 페이지 감지 (개선 버전)
+        let scrollTimeout;
+        document.getElementById('pdf-container').addEventListener('scroll', () => {
+            // 즉시 페이지 감지
+            detectCurrentPageImmediate();
+            
+            // 약간의 디바운스
+            clearTimeout(scrollTimeout);
+            scrollTimeout = setTimeout(() => {
+                updateStatus('페이지 ' + currentPage + ' / ' + totalPages);
+            }, 50);
+        });
+        
+        // 즉시 페이지 감지 함수
+        function detectCurrentPageImmediate() {
+            const container = document.getElementById('pdf-container');
+            const containerRect = container.getBoundingClientRect();
+            const centerY = containerRect.top + (containerRect.height / 2);
+            
+            const canvases = document.querySelectorAll('.pdf-page');
+            let detectedPage = currentPage;
+            
+            for (let i = 0; i < canvases.length; i++) {
+                const rect = canvases[i].getBoundingClientRect();
+                
+                // 화면 중앙 기준 감지
+                if (rect.top <= centerY && rect.bottom >= centerY) {
+                    detectedPage = i + 1;
+                    break;
+                }
+            }
+            
+            // 페이지 변경 시 즉시 업데이트
+            if (detectedPage !== currentPage) {
+                currentPage = detectedPage;
+                document.getElementById('page-input').value = currentPage;
+                updateButtons();
+            }
+        }
+        
+        // 페이지 로드 시 PDF 로드
+        window.onload = loadPDF;
+        
+        // 메모리 정리
+        window.onbeforeunload = () => {
+            if (pdfDoc) pdfDoc.destroy();
+        };
+    </script>
+</body>
+</html>
+

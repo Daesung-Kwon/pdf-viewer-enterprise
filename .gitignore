@@ -1,0 +1,97 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+
+# IDE
+.vscode/
+.idea/
+*.iml
+.project
+.settings/
+.classpath
+nbproject/
+
+# Build artifacts
+dist/*.war
+dist/*.jar
+dist/*.tar.gz
+dist/*.zip
+*.war
+*.jar
+!src/lib/**/*.jar
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Temporary files
+*.tmp
+*.temp
+temp/
+tmp/
+*.backup
+*.bak
+
+# Node modules (if using npm for development)
+node_modules/
+package-lock.json
+yarn.lock
+
+# PDF files (except small examples)
+*.pdf
+!examples/assets/*.pdf
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Tomcat
+SESSIONS.ser
+work/
+catalina.*/
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Archives
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# Personal files
+notes.txt
+TODO.txt
+.cursor/
+terminals/
+
+# Build output
+build/
+target/
+out/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Cache
+.cache/
+*.cache
+
+# Compiled files
+*.class
+*.pyc
+*.pyo
+
+# Server PID
+.server.pid
